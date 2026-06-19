@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>아날로그 다이얼 타이머</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Pretendard', 'Malgun Gothic', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #f0f2f5;
+        }
+        .timer-wrapper {
+            background-color: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 30px;
+        }
+
+        /* 아날로그 타이머 외형 */
+        .analog-timer-box {
+            width: 320px;
+            height: 320px;
+            background-color: #ffffff;
+            border-radius: 40px;
+            box-shadow: inset 0 5px 15px rgba(0,0,0,0.05), 0 15px 25px rgba(0,0,0,0.1);
+            border: 16px solid #e0e3e7;
+            position: relative;
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .analog-timer-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* 텍스트 디스플레이 */
+        .digital-display {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: #333;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 버튼 컨트롤 */
+        .controls {
+            display: flex;
+            gap: 12px;
+        }
+        .controls button {
+            font-size: 1.1rem;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            color: white;
+            font-weight: bold;
+            transition: all 0.2s ease;
+        }
+        .btn-start { background-color: #4CAF50; box-shadow: 0 4px 0 #388E3C; }
+        .btn-start:active { transform: translateY(4px); box-shadow: none; }
+        .btn-pause { background-color: #FF9800; box-shadow: 0 4px 0 #F57C00; }
+        .btn-pause:active { transform: translateY(4px); box-shadow: none; }
+        .btn-reset { background-color: #F44336; box-shadow: 0 4px 0 #D32F2F; }
+        .btn-reset:active { transform: translateY(4px); box-shadow: none; }
+    </style>
+</head>
+<body>
+
+<div class="timer-wrapper">
+    <div class="analog-timer-box" id="timer-box">
+        <svg viewBox="0 0 200 200" class="analog-timer-svg" id="timer-svg">
+            <g id="ticks-and-numbers"></g>
+
+            <path id="wedge" d="" fill="rgba(155, 93, 229, 0.85)" />
+
+            <g id="knob-group">
+                <circle cx="100" cy="100" r="18" fill="#9b5de5" filter="drop-shadow(0 4px 4px rgba(0,0,0,0.2))"/>
+                <circle cx="100" cy="100" r="14" fill="#8a4bd4"/>
+                <line x1="100" y1="100" x2="100" y2="86" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+            </g>
+        </svg>
+    </div>
+
+    <div class="digital-display" id="time-display">20:00</div>
+
+    <div class="controls">
+        <button class="btn-start" onclick="startTimer()">시작</button>
+        <button class="btn-pause" onclick="pauseTimer()">일시정지</button>
+        <button class="btn-reset" onclick="resetTimer()">초기화</button>
+    </div>
+</div>
+
+<script>
+    const svg = document.getElementById('timer-svg');
+    const wedge = document.getElementById('wedge');
+    const knobGroup = document.getElementById('knob-group');
+    const timeDisplay = document.getElementById('time-display');
+    const timerBox = document.getElementById('timer-box');
+
+    let totalSeconds = 20 * 60; // 초기 20분 설정
+    let timerInterval = null;
+    let isDragging = false;
+
+    // 1. 눈금과 숫자 그리기 초기화
+    function initDial() {
+        const group = document.getElementById('ticks-and-numbers');
+        const radius = 90;
+
+        for (let i = 0; i < 60; i++) {
+            let angle = i * 6; // 1분당 6도
+            let rad = (angle - 90) * Math.PI / 180;
+            let isMajor = i % 5 === 0;
+            
+            // 눈금 길이 설정
+            let innerRadius = isMajor ? 75 : 82;
+            let x1 = 100 + radius * Math.cos(rad);
+            let y1 = 100 + radius * Math.sin(rad);
+            let x2 = 100 + innerRadius * Math.cos(rad);
+            let y2 = 100 + innerRadius * Math.sin(rad);
+
+            let line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            line.setAttribute('x1', x1);
+            line.setAttribute('y1', y1);
+            line.setAttribute('x2', x2);
+            line.setAttribute('y2', y2);
+            line.setAttribute('stroke', '#333');
+            line.setAttribute('stroke-width', isMajor ? '2' : '1');
+            group.appendChild(line);
+
+            // 5분 단위 숫자 텍스트
+            if (isMajor) {
+                let textRadius = 60;
+                let tx = 100 + textRadius * Math.cos(rad);
+                let ty = 100 + textRadius * Math.sin(rad);
+                
+                let text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                text.setAttribute('x', tx);
+                text.setAttribute('y', ty + 5); // 수직 정렬 보정
+                text.setAttribute('text-anchor', 'middle');
+                text.setAttribute('font-size', '14');
+                text.setAttribute('font-weight', 'bold');
+                text.setAttribute('fill', '#333');
+                
+                // 0분 표시를 이미지처럼 0으로 표기
+                text.textContent = i === 0 ? '0' : i;
+                group.appendChild(text);
+            }
+        }
+    }
+
+    // 2. 화면 렌더링 업데이트 (보라색 부채꼴 및 텍스트 갱신)
+    function updateView() {
+        if (totalSeconds < 0) totalSeconds = 0;
+        if (totalSeconds > 60 * 60) totalSeconds = 60 * 60; // 최대 60분
+
+        let minutes = totalSeconds / 60;
+        let angle = (minutes / 60) * 360;
+
+        // 디지털 텍스트 업데이트
+        let m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+        let s = (totalSeconds % 60).toString().padStart(2, '0');
+        timeDisplay.textContent = `${m}:${s}`;
+
+        // 남은 시간이 없으면 부채꼴 숨김
+        if (angle <= 0) {
+            wedge.setAttribute('d', '');
+            knobGroup.setAttribute('transform', `rotate(0, 100, 100)`);
+            return;
+        }
+
+        // SVG Arc 렌더링 오류를 막기 위해 360도에 가까우면 약간 깎아줌
+        if (angle >= 359.99) angle = 359.99;
+
+        let rad = (angle - 90) * Math.PI / 180;
+        let radius = 90;
+        let x = 100 + radius * Math.cos(rad);
+        let y = 100 + radius * Math.sin(rad);
+
+        let largeArcFlag = angle > 180 ? 1 : 0;
+
+        // SVG Path: 중심점(100,100) -> 12시 방향(100,10) -> 호 그리기 -> 중심점으로 돌아옴
+        let path = `M 100 100 L 100 10 A ${radius} ${radius} 0 ${largeArcFlag} 1 ${x} ${y} Z`;
+        wedge.setAttribute('d', path);
+
+        // 중앙 손잡이 회전
+        knobGroup.setAttribute('transform', `rotate(${angle}, 100, 100)`);
+    }
+
+    // 3. 마우스 조작 (클릭 및 드래그로 시간 설정)
+    function handleMouseEvent(e) {
+        if (!isDragging && e.type !== 'mousedown') return;
+        
+        const rect = timerBox.getBoundingClientRect();
+        // 원의 중심점 계산
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        
+        // 중심점과 마우스 사이의 각도 계산
+        const dx = e.clientX - cx;
+        const dy = e.clientY - cy;
+        let angle = Math.atan2(dy, dx) * 180 / Math.PI + 90;
+        if (angle < 0) angle += 360;
+
+        // 60분 단위로 환산 후 초 단위로 저장
+        let minutes = (angle / 360) * 60;
+        totalSeconds = Math.round(minutes * 60);
+        
+        updateView();
+    }
+
+    timerBox.addEventListener('mousedown', (e) => {
+        pauseTimer(); // 드래그 시 기존 타이머 일시정지
+        isDragging = true;
+        handleMouseEvent(e);
+    });
+
+    window.addEventListener('mousemove', handleMouseEvent);
+    window.addEventListener('mouseup', () => { isDragging = false; });
+    // 터치 기기 지원
+    timerBox.addEventListener('touchstart', (e) => {
+        pauseTimer();
+        isDragging = true;
+        handleMouseEvent(e.touches[0]);
+    }, {passive: false});
+    window.addEventListener('touchmove', (e) => {
+        if(isDragging) {
+            e.preventDefault(); 
+            handleMouseEvent(e.touches[0]);
+        }
+    }, {passive: false});
+    window.addEventListener('touchend', () => { isDragging = false; });
+
+    // 4. 타이머 컨트롤 함수
+    function startTimer() {
+        if (timerInterval || totalSeconds <= 0) return;
+        timerInterval = setInterval(() => {
+            totalSeconds--;
+            updateView();
+            if (totalSeconds <= 0) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                setTimeout(() => alert("타이머가 종료되었습니다!"), 100);
+            }
+        }, 1000);
+    }
+
+    function pauseTimer() {
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
+    }
+
+    function resetTimer() {
+        pauseTimer();
+        totalSeconds = 20 * 60; // 20분으로 초기화
+        updateView();
+    }
+
+    // 초기 실행
+    initDial();
+    updateView();
+</script>
+
+</body>
+</html>

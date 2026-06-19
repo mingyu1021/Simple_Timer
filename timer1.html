@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>시계 & 타이머 & 스톱워치</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Pretendard', 'Malgun Gothic', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f0f2f5;
+            padding: 40px 20px;
+        }
+        .container {
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+        .box {
+            background-color: white;
+            padding: 28px 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.05);
+            text-align: center;
+        }
+        h2 {
+            margin-top: 0;
+            color: #555;
+            font-size: 1.1rem;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+
+        /* 실시간 시계 */
+        .clock-display {
+            font-size: 3.5rem;
+            font-weight: bold;
+            color: #333;
+            font-variant-numeric: tabular-nums;
+            margin-bottom: 6px;
+        }
+        .clock-date {
+            font-size: 1rem;
+            color: #888;
+        }
+
+        /* 타이머 */
+        .timer-input-display {
+            font-size: 3.5rem;
+            font-weight: bold;
+            color: #333;
+            font-variant-numeric: tabular-nums;
+            width: 200px;
+            text-align: center;
+            background: transparent;
+            border: 2px dashed #ccc;
+            border-radius: 10px;
+            padding: 2px 8px;
+            margin-bottom: 20px;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .timer-input-display:focus {
+            outline: none;
+            border-color: #4CAF50;
+        }
+        .timer-input-display:read-only {
+            border-color: transparent;
+            cursor: default;
+        }
+
+        /* 스톱워치 */
+        .display {
+            font-size: 3.5rem;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 20px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 버튼 */
+        .buttons button {
+            font-size: 1rem;
+            padding: 10px 18px;
+            margin: 0 3px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            color: white;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        .btn-start  { background-color: #4CAF50; }
+        .btn-pause  { background-color: #FF9800; }
+        .btn-reset  { background-color: #F44336; }
+        .btn-lap    { background-color: #2196F3; }
+        .btn-start:hover { background-color: #45a049; }
+        .btn-pause:hover { background-color: #e68a00; }
+        .btn-reset:hover { background-color: #da190b; }
+        .btn-lap:hover   { background-color: #0b7dda; }
+
+        /* 랩타임 */
+        .lap-list {
+            list-style: none;
+            padding: 0;
+            margin: 20px 0 0 0;
+            max-height: 150px;
+            overflow-y: auto;
+            border-top: 1px solid #eee;
+        }
+        .lap-list li {
+            padding: 8px 0;
+            border-bottom: 1px solid #f9f9f9;
+            color: #666;
+            font-size: 1.1rem;
+            display: flex;
+            justify-content: space-between;
+        }
+        .lap-list li span:first-child { font-weight: bold; color: #333; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- 실시간 시계 -->
+    <div class="box">
+        <h2>현재 시각</h2>
+        <div class="clock-display" id="clock-display">--:--:--</div>
+        <div class="clock-date" id="clock-date">----년 --월 --일 ---요일</div>
+    </div>
+
+    <!-- 카운트다운 타이머 -->
+    <div class="box">
+        <h2>타이머 (카운트다운)</h2>
+        <input type="text" class="timer-input-display" id="timer-display" value="20:00">
+        <div class="buttons">
+            <button class="btn-start" onclick="startTimer()">시작</button>
+            <button class="btn-pause" onclick="pauseTimer()">일시정지</button>
+            <button class="btn-reset" onclick="resetTimer()">초기화</button>
+        </div>
+    </div>
+
+    <!-- 스톱워치 -->
+    <div class="box">
+        <h2>스톱워치 (구간 기록)</h2>
+        <div class="display" id="stopwatch-display">00:00.00</div>
+        <div class="buttons">
+            <button class="btn-start" onclick="startStopwatch()">시작</button>
+            <button class="btn-lap"   onclick="recordLap()">구간기록</button>
+            <button class="btn-pause" onclick="pauseStopwatch()">정지</button>
+            <button class="btn-reset" onclick="resetStopwatch()">초기화</button>
+        </div>
+        <ul class="lap-list" id="lap-list"></ul>
+    </div>
+
+</div>
+
+<script>
+    /* ── 1. 실시간 시계 ── */
+    const DAY_KO = ['일','월','화','수','목','금','토'];
+
+    function updateClock() {
+        const now = new Date();
+        const h = String(now.getHours()).padStart(2, '0');
+        const m = String(now.getMinutes()).padStart(2, '0');
+        const s = String(now.getSeconds()).padStart(2, '0');
+        document.getElementById('clock-display').textContent = `${h}:${m}:${s}`;
+
+        const y   = now.getFullYear();
+        const mo  = now.getMonth() + 1;
+        const d   = now.getDate();
+        const day = DAY_KO[now.getDay()];
+        document.getElementById('clock-date').textContent =
+            `${y}년 ${mo}월 ${d}일 ${day}요일`;
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+
+    /* ── 2. 카운트다운 타이머 ── */
+    let timerInterval = null;
+    let totalSeconds  = 0;
+
+    function updateTimerDisplay() {
+        const m = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+        const s = String(totalSeconds % 60).padStart(2, '0');
+        document.getElementById('timer-display').value = `${m}:${s}`;
+    }
+
+    function startTimer() {
+        if (timerInterval) return;
+        const inp = document.getElementById('timer-display');
+        if (totalSeconds === 0) {
+            const parts = inp.value.split(':');
+            totalSeconds = (parseInt(parts[0]) || 0) * 60 + (parseInt(parts[1]) || 0);
+        }
+        if (totalSeconds <= 0) { alert('시간을 설정해주세요. (예: 03:00)'); return; }
+        inp.readOnly = true;
+        updateTimerDisplay();
+        timerInterval = setInterval(() => {
+            totalSeconds--;
+            updateTimerDisplay();
+            if (totalSeconds <= 0) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                document.getElementById('timer-display').readOnly = false;
+                alert('타이머가 종료되었습니다!');
+            }
+        }, 1000);
+    }
+
+    function pauseTimer() {
+        clearInterval(timerInterval);
+        timerInterval = null;
+    }
+
+    function resetTimer() {
+        pauseTimer();
+        totalSeconds = 0;
+        const inp = document.getElementById('timer-display');
+        inp.value    = '03:00';
+        inp.readOnly = false;
+    }
+
+
+    /* ── 3. 스톱워치 ── */
+    let swInterval    = null;
+    let swStartTime   = 0;
+    let swElapsedTime = 0;
+    let lapCount      = 1;
+
+    function formatStopwatchTime(t) {
+        const ms = String(Math.floor((t % 1000) / 10)).padStart(2, '0');
+        const s  = String(Math.floor((t / 1000) % 60)).padStart(2, '0');
+        const m  = String(Math.floor((t / (1000 * 60)) % 60)).padStart(2, '0');
+        return `${m}:${s}.${ms}`;
+    }
+
+    function startStopwatch() {
+        if (swInterval) return;
+        swStartTime = Date.now() - swElapsedTime;
+        swInterval  = setInterval(() => {
+            swElapsedTime = Date.now() - swStartTime;
+            document.getElementById('stopwatch-display').textContent =
+                formatStopwatchTime(swElapsedTime);
+        }, 10);
+    }
+
+    function pauseStopwatch() {
+        clearInterval(swInterval);
+        swInterval = null;
+    }
+
+    function recordLap() {
+        if (!swInterval) return;
+        const li = document.createElement('li');
+        li.innerHTML = `<span>Lap ${lapCount}</span><span>${formatStopwatchTime(swElapsedTime)}</span>`;
+        document.getElementById('lap-list').prepend(li);
+        lapCount++;
+    }
+
+    function resetStopwatch() {
+        pauseStopwatch();
+        swElapsedTime = 0;
+        swStartTime   = 0;
+        lapCount      = 1;
+        document.getElementById('stopwatch-display').textContent = '00:00.00';
+        document.getElementById('lap-list').innerHTML = '';
+    }
+</script>
+
+</body>
+</html>
